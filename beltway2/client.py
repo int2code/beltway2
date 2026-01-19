@@ -332,7 +332,7 @@ class WebSocketBaseClient(WebSocket):
             ('Host', '%s:%s' % (self.host, self.port)),
             ('Connection', 'Upgrade'),
             ('Upgrade', 'websocket'),
-            ('User-Agent', 'Beltway/{}; Python/{}'.format(__version__, platform.python_version())),
+            ('User-Agent', 'Beltway2/{}; Python/{}'.format(__version__, platform.python_version())),
             ('Sec-WebSocket-Key', self.key.decode('utf-8')),
             ('Sec-WebSocket-Version', str(max(WS_VERSION)))
             ]

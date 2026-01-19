@@ -4,7 +4,7 @@ from beltway2 import __version__ as version
 
 
 long_description = """
-Beltway is a threaded WAMP client (a loose port of Autobahn).
+Beltway2 is a threaded WAMP client (a loose port of Autobahn) and fork of original beltway.
 """
 
 with open('requirements.txt') as f:
@@ -14,7 +14,7 @@ setup(
     name='beltway2',
     version=version,
     author='Marcin Tomiczek',
-    url='https://github.com/piotrek204/beltway',
+    url='https://github.com/int2code/beltway2',
     license='MIT',
     description='Threaded WAMP client',
     long_description=long_description,

@@ -1,9 +1,9 @@
 import logging
 import time
 
-from beltway.client import WampWebSocketClient
-from beltway.autolog import log
-from beltway.wamp.exception import ApplicationError
+from beltway2.client import WampWebSocketClient
+from beltway2.autolog import log
+from beltway2.wamp.exception import ApplicationError
 
 
 class MyException(Exception):
