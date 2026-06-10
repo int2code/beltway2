@@ -1,3 +1,4 @@
 six
 structlog
+txaio
 ws4py
