@@ -1,7 +1,6 @@
 import threading
 import traceback
-from concurrent.futures import Future, TimeoutError, ThreadPoolExecutor, wait, FIRST_EXCEPTION
-from functools import singledispatch
+from concurrent.futures import Future, TimeoutError, ThreadPoolExecutor
 from base64 import b64encode
 from hashlib import sha1
 import os
@@ -15,31 +14,32 @@ from ws4py.exc import HandshakeError
 from ws4py.websocket import WebSocket
 from ws4py.compat import urlsplit
 from ws4py.websocket import Heartbeat
-try:
-    from OpenSSL.SSL import Error as pyOpenSSLError
-except ImportError:
-    class pyOpenSSLError(Exception):
-        pass
-try:
-    BrokenPipeError
-except NameError:
-    from beltway2.util import BrokenPipeError
-
-try:
-    ConnectionRefusedError
-except NameError:
-    from beltway2.util import ConnectionRefusedError
-
 
 from beltway2.wamp.const import CloseStatusCode
-from beltway2.wamp.exception import ApplicationError, SerializationError, ProtocolError, TransportLost
+from beltway2.wamp.exception import (
+    ApplicationError,
+    SerializationError,
+    ProtocolError,
+    TransportLost,
+)
 from beltway2.wamp.uri import Pattern
 from beltway2.util import IdGenerator, methdispatch
 from beltway2.wamp import message, role, types
 from beltway2 import __version__
-from beltway2.wamp.request import Publication, Handler, Subscription, SubscribeRequest, \
-    RegisterRequest, Registration, Endpoint, UnregisterRequest, PublishRequest, UnsubscribeRequest, CallRequest, \
-    InvocationRequest
+from beltway2.wamp.request import (
+    Publication,
+    Handler,
+    Subscription,
+    SubscribeRequest,
+    RegisterRequest,
+    Registration,
+    Endpoint,
+    UnregisterRequest,
+    PublishRequest,
+    UnsubscribeRequest,
+    CallRequest,
+    InvocationRequest,
+)
 
 from beltway2.autolog import log
 
@@ -50,22 +50,33 @@ def is_method_or_function(f):
 
 def parseSubprotocolIdentifier(subprotocol):
     try:
-        s = subprotocol.split(u'.')
-        if s[0] != u'wamp':
-            raise Exception(u'WAMP WebSocket subprotocol identifier must start with "wamp", not "{}"'.format(s[0]))
+        s = subprotocol.split(".")
+        if s[0] != "wamp":
+            raise Exception(
+                'WAMP WebSocket subprotocol identifier must start with "wamp", not "{}"'.format(
+                    s[0]
+                )
+            )
         version = int(s[1])
-        serializerId = u'.'.join(s[2:])
+        serializerId = ".".join(s[2:])
         return version, serializerId
     except:
         return None, None
 
 
 class WebSocketBaseClient(WebSocket):
-
     STRICT_PROTOCOL_NEGOTIATION = True
 
-    def __init__(self, url, protocols=None, extensions=None,
-                 heartbeat_freq=None, ssl_context=None, headers=None, timeout=None):
+    def __init__(
+        self,
+        url,
+        protocols=None,
+        extensions=None,
+        heartbeat_freq=None,
+        ssl_context=None,
+        headers=None,
+        timeout=None,
+    ):
         """
         A websocket client that implements :rfc:`6455` and provides a simple
         interface to communicate with a websocket server.
@@ -140,13 +151,17 @@ class WebSocketBaseClient(WebSocket):
             # Let's handle IPv4 and IPv6 addresses
             # Simplified from CherryPy's code
             try:
-                family, socktype, proto, canonname, sa = socket.getaddrinfo(self.host, self.port,
-                                                                            socket.AF_UNSPEC,
-                                                                            socket.SOCK_STREAM,
-                                                                            0, socket.AI_PASSIVE)[0]
+                family, socktype, proto, canonname, sa = socket.getaddrinfo(
+                    self.host,
+                    self.port,
+                    socket.AF_UNSPEC,
+                    socket.SOCK_STREAM,
+                    0,
+                    socket.AI_PASSIVE,
+                )[0]
             except socket.gaierror:
                 family = socket.AF_INET
-                if self.host.startswith('::'):
+                if self.host.startswith("::"):
                     family = socket.AF_INET6
 
                 socktype = socket.SOCK_STREAM
@@ -162,16 +177,23 @@ class WebSocketBaseClient(WebSocket):
 
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            if hasattr(socket, 'AF_INET6') and family == socket.AF_INET6 and \
-              self.host.startswith('::'):
+            if (
+                hasattr(socket, "AF_INET6")
+                and family == socket.AF_INET6
+                and self.host.startswith("::")
+            ):
                 try:
                     sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
                 except (AttributeError, socket.error):
                     pass
 
-        WebSocket.__init__(self, sock, protocols=protocols,
-                           extensions=extensions,
-                           heartbeat_freq=heartbeat_freq)
+        WebSocket.__init__(
+            self,
+            sock,
+            protocols=protocols,
+            extensions=extensions,
+            heartbeat_freq=heartbeat_freq,
+        )
 
         self.stream.always_mask = True
         self.stream.expect_masking = False
@@ -204,8 +226,8 @@ class WebSocketBaseClient(WebSocket):
         parsed = urlsplit(url, scheme="http")
         if parsed.hostname:
             self.host = parsed.hostname
-        elif '+unix' in scheme:
-            self.host = 'localhost'
+        elif "+unix" in scheme:
+            self.host = "localhost"
         else:
             raise ValueError("Invalid hostname from: %s", self.url)
 
@@ -218,7 +240,7 @@ class WebSocketBaseClient(WebSocket):
         elif scheme == "wss":
             if not self.port:
                 self.port = 443
-        elif scheme in ('ws+unix', 'wss+unix'):
+        elif scheme in ("ws+unix", "wss+unix"):
             pass
         else:
             raise ValueError("Invalid scheme: %s" % scheme)
@@ -228,9 +250,9 @@ class WebSocketBaseClient(WebSocket):
         else:
             resource = "/"
 
-        if '+unix' in scheme:
+        if "+unix" in scheme:
             self.unix_socket_path = resource
-            resource = '/'
+            resource = "/"
 
         if parsed.query:
             resource += "?" + parsed.query
@@ -247,7 +269,7 @@ class WebSocketBaseClient(WebSocket):
         """
         return self.unix_socket_path or (self.host, self.port)
 
-    def close(self, code=1000, reason=''):
+    def close(self, code=1000, reason=""):
         """
         Initiate the closing handshake with the server.
         """
@@ -256,7 +278,9 @@ class WebSocketBaseClient(WebSocket):
             if not self.client_terminated:
                 self.client_terminated = True
                 try:
-                    self._write(self.stream.close(code=code, reason=reason).single(mask=True))
+                    self._write(
+                        self.stream.close(code=code, reason=reason).single(mask=True)
+                    )
                 except (BrokenPipeError, OSError):
                     pass
 
@@ -275,12 +299,14 @@ class WebSocketBaseClient(WebSocket):
         try:
             self.sock.connect(self.bind_addr)
         except ConnectionRefusedError:
-            raise ConnectionRefusedError("Unable to connect to WAMP router {}".format(self.bind_addr))
+            raise ConnectionRefusedError(
+                "Unable to connect to WAMP router {}".format(self.bind_addr)
+            )
 
         self._write(self.handshake_request)
 
-        response = b''
-        doubleCLRF = b'\r\n\r\n'
+        response = b""
+        doubleCLRF = b"\r\n\r\n"
         while True:
             binary_data = self.sock.recv(128)
             if not binary_data:
@@ -294,7 +320,7 @@ class WebSocketBaseClient(WebSocket):
             raise HandshakeError("Invalid response")
 
         headers, _, body = response.partition(doubleCLRF)
-        response_line, _, headers = headers.partition(b'\r\n')
+        response_line, _, headers = headers.partition(b"\r\n")
 
         try:
             self.process_response_line(response_line)
@@ -312,7 +338,7 @@ class WebSocketBaseClient(WebSocket):
                     pass
             else:
                 # assume wamp.2.json
-                self._serializer = self._serializers[u'json']
+                self._serializer = self._serializers["json"]
 
         except HandshakeError:
             self.close_connection()
@@ -329,32 +355,34 @@ class WebSocketBaseClient(WebSocket):
         handshake.
         """
         headers = [
-            ('Host', '%s:%s' % (self.host, self.port)),
-            ('Connection', 'Upgrade'),
-            ('Upgrade', 'websocket'),
-            ('User-Agent', 'Beltway2/{}; Python/{}'.format(__version__, platform.python_version())),
-            ('Sec-WebSocket-Key', self.key.decode('utf-8')),
-            ('Sec-WebSocket-Version', str(max(WS_VERSION)))
-            ]
+            ("Host", "%s:%s" % (self.host, self.port)),
+            ("Connection", "Upgrade"),
+            ("Upgrade", "websocket"),
+            (
+                "User-Agent",
+                "Beltway2/{}; Python/{}".format(__version__, platform.python_version()),
+            ),
+            ("Sec-WebSocket-Key", self.key.decode("utf-8")),
+            ("Sec-WebSocket-Version", str(max(WS_VERSION))),
+        ]
 
         if self.protocols:
-            headers.append(('Sec-WebSocket-Protocol', ','.join(self.protocols)))
+            headers.append(("Sec-WebSocket-Protocol", ",".join(self.protocols)))
 
         if self.extra_headers:
             headers.extend(self.extra_headers)
 
-        if not any(x for x in headers if x[0].lower() == 'origin'):
-
+        if not any(x for x in headers if x[0].lower() == "origin"):
             scheme, url = self.url.split(":", 1)
             parsed = urlsplit(url, scheme="http")
             if parsed.hostname:
                 self.host = parsed.hostname
             else:
-                self.host = 'localhost'
-            origin = scheme + '://' + parsed.hostname
+                self.host = "localhost"
+            origin = scheme + "://" + parsed.hostname
             if parsed.port:
-                origin = origin + ':' + str(parsed.port)
-            headers.append(('Origin', origin))
+                origin = origin + ":" + str(parsed.port)
+            headers.append(("Origin", origin))
 
         return headers
 
@@ -364,20 +392,20 @@ class WebSocketBaseClient(WebSocket):
         Prepare the request to be sent for the upgrade handshake.
         """
         headers = self.handshake_headers
-        request = [("GET %s HTTP/1.1" % self.resource).encode('utf-8')]
+        request = [("GET %s HTTP/1.1" % self.resource).encode("utf-8")]
         for header, value in headers:
-            request.append(("%s: %s" % (header, value)).encode('utf-8'))
-        request.append(b'\r\n')
+            request.append(("%s: %s" % (header, value)).encode("utf-8"))
+        request.append(b"\r\n")
 
-        return b'\r\n'.join(request)
+        return b"\r\n".join(request)
 
     def process_response_line(self, response_line):
         """
         Ensure that we received a HTTP `101` status code in
         response to our request and if not raises :exc:`HandshakeError`.
         """
-        protocol, code, status = response_line.split(b' ', 2)
-        if code != b'101':
+        protocol, code, status = response_line.split(b" ", 2)
+        if code != b"101":
             raise HandshakeError("Invalid response status: %s %s" % (code, status))
 
     def process_handshake_header(self, headers):
@@ -393,27 +421,27 @@ class WebSocketBaseClient(WebSocket):
 
         headers = headers.strip()
 
-        for header_line in headers.split(b'\r\n'):
-            header, value = header_line.split(b':', 1)
+        for header_line in headers.split(b"\r\n"):
+            header, value = header_line.split(b":", 1)
             header = header.strip().lower()
             value = value.strip().lower()
 
-            if header == b'upgrade' and value != b'websocket':
+            if header == b"upgrade" and value != b"websocket":
                 raise HandshakeError("Invalid Upgrade header: %s" % value)
 
-            elif header == b'connection' and value != b'upgrade':
+            elif header == b"connection" and value != b"upgrade":
                 raise HandshakeError("Invalid Connection header: %s" % value)
 
-            elif header == b'sec-websocket-accept':
+            elif header == b"sec-websocket-accept":
                 match = b64encode(sha1(self.key + WS_KEY).digest())
                 if value != match.lower():
                     raise HandshakeError("Invalid challenge response: %s" % value)
 
-            elif header == b'sec-websocket-protocol':
-                protocols = value.decode('utf-8').split(',')
+            elif header == b"sec-websocket-protocol":
+                protocols = value.decode("utf-8").split(",")
 
-            elif header == b'sec-websocket-extensions':
-                extensions = value.decode('utf-8').split(',')
+            elif header == b"sec-websocket-extensions":
+                extensions = value.decode("utf-8").split(",")
 
         return protocols, extensions
 
@@ -425,9 +453,11 @@ def or_set(self):
     self._set()
     self.changed()
 
+
 def or_clear(self):
     self._clear()
     self.changed()
+
 
 def orify(e, changed_callback):
     e._set = e.set
@@ -436,14 +466,17 @@ def orify(e, changed_callback):
     e.set = lambda: or_set(e)
     e.clear = lambda: or_clear(e)
 
+
 def OrEvent(*events):
     or_event = threading.Event()
+
     def changed():
         bools = [e.is_set() for e in events]
         if any(bools):
             or_event.set()
         else:
             or_event.clear()
+
     for e in events:
         orify(e, changed)
     changed()
@@ -453,7 +486,7 @@ def OrEvent(*events):
 def any_event(*events, **kwargs):
     """Returns when the any of the events is set"""
 
-    timeout=kwargs.pop("timeout", 0)
+    timeout = kwargs.pop("timeout", 0)
     event = OrEvent(*events)
     return event.wait(timeout)
 
@@ -469,10 +502,17 @@ class WampWebSocketClient(WebSocketBaseClient):
     :type _subscribe_reqs: Dict[int, SubscribeRequest]
     :type _invocations: Dict[int, InvocationRequest]
     """
+
     debug = False
 
     def __init__(
-            self, url, config=None, timeout=5.0, max_threads=None, serializers=None, ssl_context=None,
+        self,
+        url,
+        config=None,
+        timeout=5.0,
+        max_threads=None,
+        serializers=None,
+        ssl_context=None,
     ):
         if serializers is None:
             serializers = []
@@ -480,31 +520,37 @@ class WampWebSocketClient(WebSocketBaseClient):
             # try MsgPack WAMP serializer
             try:
                 from beltway2.wamp.serializer import MsgPackSerializer
-                serializers.append(MsgPackSerializer(batched=False))  # batched not supported
+
+                serializers.append(
+                    MsgPackSerializer(batched=False)
+                )  # batched not supported
             except ImportError:
                 pass
 
             # try JSON WAMP serializer
             try:
                 from beltway2.wamp.serializer import JsonSerializer
-                serializers.append(JsonSerializer(batched=False))  # batched not supported
+
+                serializers.append(
+                    JsonSerializer(batched=False)
+                )  # batched not supported
             except ImportError:
                 pass
 
             if not serializers:
-                raise Exception(u'Could not import any WAMP serializer')
+                raise Exception("Could not import any WAMP serializer")
 
         self._serializers = {}
         for ser in serializers:
             self._serializers[ser.SERIALIZER_ID] = ser
 
-        protocols = [u'wamp.2.{}'.format(ser.SERIALIZER_ID) for ser in serializers]
+        protocols = ["wamp.2.{}".format(ser.SERIALIZER_ID) for ser in serializers]
 
         super(WampWebSocketClient, self).__init__(
             url=url, protocols=protocols, timeout=timeout, ssl_context=ssl_context
         )
 
-        self.config = config or types.ComponentConfig(realm='realm1')
+        self.config = config or types.ComponentConfig(realm="realm1")
 
         self.timeout = timeout
 
@@ -517,13 +563,16 @@ class WampWebSocketClient(WebSocketBaseClient):
 
             try:
                 import multiprocessing
+
                 max_threads = multiprocessing.cpu_count() * 5
             except (ImportError, NotImplementedError):
                 # going with 4 threads otherwise it likely won't work
                 max_threads = 4
 
         self.send_message_lock = threading.RLock()
-        self.listener_thread = threading.Thread(target=self.run, name='wamp-ws-listener')
+        self.listener_thread = threading.Thread(
+            target=self.run, name="wamp-ws-listener"
+        )
         self.executor = ThreadPoolExecutor(max_workers=max_threads)
 
         self._session_id = None
@@ -559,9 +608,7 @@ class WampWebSocketClient(WebSocketBaseClient):
         self._ecls_to_uri_pat = {}
 
         # mapping of WAMP error URIs to exception classes
-        self._uri_to_ecls = {
-            ApplicationError.INVALID_PAYLOAD: SerializationError
-        }
+        self._uri_to_ecls = {ApplicationError.INVALID_PAYLOAD: SerializationError}
 
     def run(self):
         """
@@ -626,7 +673,7 @@ class WampWebSocketClient(WebSocketBaseClient):
         except socket.timeout:
             # Just return True in this case, so we can loop again.
             pass
-        except (socket.error, OSError, pyOpenSSLError) as e:
+        except (socket.error, OSError, Exception) as e:
             self.unhandled_error(e)
             return False
         else:
@@ -652,7 +699,7 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
         super(WampWebSocketClient, self).handshake_ok()
         self.listener_thread.start()
-        t=threading.Thread(target=self.on_connect, name='wamp-on-connect')
+        t = threading.Thread(target=self.on_connect, name="wamp-on-connect")
         t.daemon = True
         t.start()
 
@@ -673,8 +720,12 @@ class WampWebSocketClient(WebSocketBaseClient):
         any_event(self.joined_event, self.aborted_event, timeout=self.timeout)
 
         if self.aborted_event.is_set():
-            self._bailout(CloseStatusCode.INTERNAL_ERROR, reason=self._close_details.reason)
-            raise ApplicationError(self._close_details.reason, self._close_details.message)
+            self._bailout(
+                CloseStatusCode.INTERNAL_ERROR, reason=self._close_details.reason
+            )
+            raise ApplicationError(
+                self._close_details.reason, self._close_details.message
+            )
         elif not self.joined_event.is_set():
             msg = "Timeout waiting for JOIN message."
             self._bailout(CloseStatusCode.INTERNAL_ERROR, reason=msg)
@@ -708,7 +759,11 @@ class WampWebSocketClient(WebSocketBaseClient):
             code: CloseStatusCode
         """
 
-        log.debug("Failing WAMP-over-WebSocket transport.".format(code, reason), code=code, reason=reason)
+        log.debug(
+            "Failing WAMP-over-WebSocket transport.".format(code, reason),
+            code=code,
+            reason=reason,
+        )
         self.close(code.value, reason)
 
     def received_message(self, payload):
@@ -729,14 +784,24 @@ class WampWebSocketClient(WebSocketBaseClient):
                 if self.debug:
                     log.debug("Parsed message: {}".format(msg))
                 if not self._session_id:
-                     if msg.__class__ not in message.OUT_OF_SESSION_RECV_MESSAGES:
-                        raise ProtocolError("Received {0} message, and session is not yet established".format(msg.__class__))
+                    if msg.__class__ not in message.OUT_OF_SESSION_RECV_MESSAGES:
+                        raise ProtocolError(
+                            "Received {0} message, and session is not yet established".format(
+                                msg.__class__
+                            )
+                        )
                 else:
                     if msg.__class__ not in message.IN_SESSION_RECV_MESSAGES:
                         if msg.__class__ in message.OUT_OF_SESSION_RECV_MESSAGES:
-                            raise ProtocolError("Received {0} message, but session is already established.".format(msg.__class__))
+                            raise ProtocolError(
+                                "Received {0} message, but session is already established.".format(
+                                    msg.__class__
+                                )
+                            )
                         else:
-                            raise ProtocolError("Unsupported message {0}".format(msg.__class__))
+                            raise ProtocolError(
+                                "Unsupported message {0}".format(msg.__class__)
+                            )
 
                 self.executor.submit(self.handle_message, msg)
 
@@ -754,7 +819,9 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
         Implements :func:`autobahn.wamp.interfaces.ICallee.register`
         """
-        assert (callable(endpoint) and procedure is not None) or hasattr(endpoint, '__class__')
+        assert (callable(endpoint) and procedure is not None) or hasattr(
+            endpoint, "__class__"
+        )
         assert procedure is None or isinstance(procedure, str)
         assert options is None or isinstance(options, types.RegisterOptions)
 
@@ -765,7 +832,9 @@ class WampWebSocketClient(WebSocketBaseClient):
             request_id = self._request_id_gen.next()
             on_reply = Future()
             endpoint_obj = Endpoint(fn, obj, options.details_arg if options else None)
-            self._register_reqs[request_id] = RegisterRequest(request_id, on_reply, procedure, endpoint_obj)
+            self._register_reqs[request_id] = RegisterRequest(
+                request_id, on_reply, procedure, endpoint_obj
+            )
 
             if options:
                 msg = message.Register(request_id, procedure, **options.message_attr())
@@ -776,12 +845,10 @@ class WampWebSocketClient(WebSocketBaseClient):
             return on_reply.result(timeout=self.timeout) if resolve_future else on_reply
 
         if callable(endpoint):
-
             # register a single callable
             return _register_fn(None, endpoint, procedure, options)
 
         else:
-
             # register all methods on an object decorated with "wamp.register"
             on_replies = []
             for k in inspect.getmembers(endpoint.__class__, is_method_or_function):
@@ -790,17 +857,21 @@ class WampWebSocketClient(WebSocketBaseClient):
                     for pat in proc.__dict__["_wampuris"]:
                         if pat.is_endpoint():
                             uri = pat.uri()
-                            proc_options = proc.__dict__["_wampoptions"].get(uri, options)
-                            on_replies.append(_register_fn(endpoint, proc, uri, proc_options))
+                            proc_options = proc.__dict__["_wampoptions"].get(
+                                uri, options
+                            )
+                            on_replies.append(
+                                _register_fn(endpoint, proc, uri, proc_options)
+                            )
             return on_replies
 
     def _unregister(self, registration):
         """
         Called from :meth:`autobahn.wamp.protocol.Registration.unregister`
         """
-        assert (isinstance(registration, Registration))
+        assert isinstance(registration, Registration)
         assert registration.active
-        assert (registration.id in self._registrations)
+        assert registration.id in self._registrations
 
         if self.terminated:
             raise TransportLost()
@@ -808,7 +879,9 @@ class WampWebSocketClient(WebSocketBaseClient):
         request_id = self._request_id_gen.next()
 
         on_reply = Future()
-        self._unregister_reqs[request_id] = UnregisterRequest(request_id, on_reply, registration.id)
+        self._unregister_reqs[request_id] = UnregisterRequest(
+            request_id, on_reply, registration.id
+        )
 
         msg = message.Unregister(request_id, registration.id)
 
@@ -825,9 +898,11 @@ class WampWebSocketClient(WebSocketBaseClient):
 
         request_id = self._request_id_gen.next()
 
-        if 'options' in kwargs and isinstance(kwargs['options'], types.PublishOptions):
-            options = kwargs.pop('options')
-            msg = message.Publish(request_id, topic, args=args, kwargs=kwargs, **options.message_attr())
+        if "options" in kwargs and isinstance(kwargs["options"], types.PublishOptions):
+            options = kwargs.pop("options")
+            msg = message.Publish(
+                request_id, topic, args=args, kwargs=kwargs, **options.message_attr()
+            )
         else:
             options = None
             msg = message.Publish(request_id, topic, args=args, kwargs=kwargs)
@@ -866,7 +941,9 @@ class WampWebSocketClient(WebSocketBaseClient):
         :return:
         """
 
-        assert (callable(handler) and topic is not None) or hasattr(handler, '__class__')
+        assert (callable(handler) and topic is not None) or hasattr(
+            handler, "__class__"
+        )
         assert topic is None or isinstance(topic, str)
         assert options is None or isinstance(options, types.SubscribeOptions)
 
@@ -877,7 +954,9 @@ class WampWebSocketClient(WebSocketBaseClient):
             request_id = self._request_id_gen.next()
             on_reply = Future()
             handler_obj = Handler(fn, obj, options.details_arg if options else None)
-            self._subscribe_reqs[request_id] = SubscribeRequest(request_id, topic, on_reply, handler_obj)
+            self._subscribe_reqs[request_id] = SubscribeRequest(
+                request_id, topic, on_reply, handler_obj
+            )
 
             if options:
                 msg = message.Subscribe(request_id, topic, **options.message_attr())
@@ -892,7 +971,6 @@ class WampWebSocketClient(WebSocketBaseClient):
             return _subscribe_fn(None, handler, topic, options)
 
         else:
-
             # subscribe all methods on an object decorated with "wamp.subscribe"
             on_replies = []
             for k in inspect.getmembers(handler.__class__, is_method_or_function):
@@ -902,21 +980,25 @@ class WampWebSocketClient(WebSocketBaseClient):
                         if pat.is_handler():
                             uri = pat.uri()
                             # use the options provided at @subscribe, fall back on global register, finally exact or wildcard
-                            subopts = proc.__dict__["_wampoptions"].get(uri, options or pat.subscribe_options())
+                            subopts = proc.__dict__["_wampoptions"].get(
+                                uri, options or pat.subscribe_options()
+                            )
                             # XXX XXX XXX XXX
                             # FIXME: We are doing this synchronously.  Really this should be a thread pool..
                             # XXX XXX XXX XXX
-                            on_replies.append(_subscribe_fn(handler, proc, uri, subopts))
+                            on_replies.append(
+                                _subscribe_fn(handler, proc, uri, subopts)
+                            )
             return on_replies
 
     def _unsubscribe(self, subscription):
         """
         Called from :meth:`autobahn.wamp.protocol.Subscription.unsubscribe`
         """
-        assert (isinstance(subscription, Subscription))
+        assert isinstance(subscription, Subscription)
         assert subscription.active
-        assert (subscription.id in self._subscriptions)
-        assert (subscription in self._subscriptions[subscription.id])
+        assert subscription.id in self._subscriptions
+        assert subscription in self._subscriptions[subscription.id]
 
         if self.terminated:
             raise TransportLost()
@@ -933,7 +1015,9 @@ class WampWebSocketClient(WebSocketBaseClient):
             request_id = self._request_id_gen.next()
 
             on_reply = Future()
-            self._unsubscribe_reqs[request_id] = UnsubscribeRequest(request_id, on_reply, subscription.id)
+            self._unsubscribe_reqs[request_id] = UnsubscribeRequest(
+                request_id, on_reply, subscription.id
+            )
             msg = message.Unsubscribe(request_id, subscription.id)
 
             self.send_message(msg)
@@ -941,8 +1025,10 @@ class WampWebSocketClient(WebSocketBaseClient):
 
         else:
             # there are still handlers active on the subscription!
-            raise NotImplementedError("# there are still handlers active on the subscription! This is not being handled.")
-            #return txaio.create_future_success(scount)
+            raise NotImplementedError(
+                "# there are still handlers active on the subscription! This is not being handled."
+            )
+            # return txaio.create_future_success(scount)
             # we probably need to join on the queues here?
 
     def call(self, procedure, *args, **kwargs):
@@ -956,15 +1042,23 @@ class WampWebSocketClient(WebSocketBaseClient):
 
         request_id = self._request_id_gen.next()
 
-        if 'options' in kwargs and isinstance(kwargs['options'], types.CallOptions):
-            options = kwargs.pop('options')
-            msg = message.Call(request_id, procedure, args=args, kwargs=kwargs, **options.message_attr())
+        if "options" in kwargs and isinstance(kwargs["options"], types.CallOptions):
+            options = kwargs.pop("options")
+            msg = message.Call(
+                request_id,
+                procedure,
+                args=args,
+                kwargs=kwargs,
+                **options.message_attr(),
+            )
         else:
             options = None
             msg = message.Call(request_id, procedure, args=args, kwargs=kwargs)
 
         on_reply = Future()
-        self._call_reqs[request_id] = CallRequest(request_id, procedure, on_reply, options)
+        self._call_reqs[request_id] = CallRequest(
+            request_id, procedure, on_reply, options
+        )
         try:
             self.send_message(msg)
         except:
@@ -987,7 +1081,13 @@ class WampWebSocketClient(WebSocketBaseClient):
     @handle_message.register(message.Welcome)
     def _(self, msg):
         self._session_id = msg.session
-        details = types.SessionDetails(self._joined_realm, self._session_id, msg.authid, msg.authrole, msg.authmethod)
+        details = types.SessionDetails(
+            self._joined_realm,
+            self._session_id,
+            msg.authid,
+            msg.authrole,
+            msg.authmethod,
+        )
         self.joined_event.set()
         try:
             self.on_join(details)
@@ -1059,7 +1159,6 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
 
         if msg.request in self._register_reqs:
-
             # get and pop outstanding register request
             request = self._register_reqs.pop(msg.request)
 
@@ -1067,15 +1166,22 @@ class WampWebSocketClient(WebSocketBaseClient):
 
             # create new registration if not yet tracked
             if msg.registration not in self._registrations:
-                registration = Registration(self, msg.registration, request.procedure, request.endpoint)
+                registration = Registration(
+                    self, msg.registration, request.procedure, request.endpoint
+                )
                 self._registrations[msg.registration] = registration
                 on_reply.set_result(registration)
             else:
                 raise ProtocolError(
-                    "REGISTERED received for already existing registration ID {0}".format(msg.registration))
+                    "REGISTERED received for already existing registration ID {0}".format(
+                        msg.registration
+                    )
+                )
 
         else:
-            raise ProtocolError("REGISTERED received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "REGISTERED received for non-pending request ID {0}".format(msg.request)
+            )
 
     @handle_message.register(message.Unregistered)
     def _(self, msg):
@@ -1085,7 +1191,6 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
 
         if msg.request in self._unregister_reqs:
-
             # get and pop outstanding subscribe request
             request = self._unregister_reqs.pop(msg.request)
 
@@ -1095,7 +1200,11 @@ class WampWebSocketClient(WebSocketBaseClient):
                 del self._registrations[request.registration_id]
 
         else:
-            raise ProtocolError("UNREGISTERED received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "UNREGISTERED received for non-pending request ID {0}".format(
+                    msg.request
+                )
+            )
 
     @handle_message.register(message.Error)
     def _(self, msg):
@@ -1108,27 +1217,45 @@ class WampWebSocketClient(WebSocketBaseClient):
         on_reply = None
 
         # ERROR reply to CALL
-        if msg.request_type == message.Call.MESSAGE_TYPE and msg.request in self._call_reqs:
+        if (
+            msg.request_type == message.Call.MESSAGE_TYPE
+            and msg.request in self._call_reqs
+        ):
             on_reply = self._call_reqs.pop(msg.request).on_reply
 
         # ERROR reply to PUBLISH
-        elif msg.request_type == message.Publish.MESSAGE_TYPE and msg.request in self._publish_reqs:
+        elif (
+            msg.request_type == message.Publish.MESSAGE_TYPE
+            and msg.request in self._publish_reqs
+        ):
             on_reply = self._publish_reqs.pop(msg.request).on_reply
 
         # ERROR reply to SUBSCRIBE
-        elif msg.request_type == message.Subscribe.MESSAGE_TYPE and msg.request in self._subscribe_reqs:
+        elif (
+            msg.request_type == message.Subscribe.MESSAGE_TYPE
+            and msg.request in self._subscribe_reqs
+        ):
             on_reply = self._subscribe_reqs.pop(msg.request).on_reply
 
         # ERROR reply to UNSUBSCRIBE
-        elif msg.request_type == message.Unsubscribe.MESSAGE_TYPE and msg.request in self._unsubscribe_reqs:
+        elif (
+            msg.request_type == message.Unsubscribe.MESSAGE_TYPE
+            and msg.request in self._unsubscribe_reqs
+        ):
             on_reply = self._unsubscribe_reqs.pop(msg.request).on_reply
 
         # ERROR reply to REGISTER
-        elif msg.request_type == message.Register.MESSAGE_TYPE and msg.request in self._register_reqs:
+        elif (
+            msg.request_type == message.Register.MESSAGE_TYPE
+            and msg.request in self._register_reqs
+        ):
             on_reply = self._register_reqs.pop(msg.request).on_reply
 
         # ERROR reply to UNREGISTER
-        elif msg.request_type == message.Unregister.MESSAGE_TYPE and msg.request in self._unregister_reqs:
+        elif (
+            msg.request_type == message.Unregister.MESSAGE_TYPE
+            and msg.request in self._unregister_reqs
+        ):
             on_reply = self._unregister_reqs.pop(msg.request).on_reply
 
         if on_reply:
@@ -1137,7 +1264,9 @@ class WampWebSocketClient(WebSocketBaseClient):
         else:
             raise ProtocolError(
                 "WampClient.onMessage(): ERROR received for non-pending request_type {0} and request ID {1}".format(
-                    msg.request_type, msg.request))
+                    msg.request_type, msg.request
+                )
+            )
 
     def _invoke_fn(self, endpoint_uri, fn, *args, **kwargs):
         """
@@ -1162,16 +1291,23 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
 
         if msg.request in self._invocations:
-
-            raise ProtocolError("INVOCATION received for request ID {0} already invoked".format(msg.request))
+            raise ProtocolError(
+                "INVOCATION received for request ID {0} already invoked".format(
+                    msg.request
+                )
+            )
 
         else:
-
-            self._invocations[msg.request] = InvocationRequest(msg.request, on_reply=None)
+            self._invocations[msg.request] = InvocationRequest(
+                msg.request, on_reply=None
+            )
 
             if msg.registration not in self._registrations:
-
-                raise ProtocolError("INVOCATION received for non-registered registration ID {0}".format(msg.registration))
+                raise ProtocolError(
+                    "INVOCATION received for non-registered registration ID {0}".format(
+                        msg.registration
+                    )
+                )
 
             else:
                 registration = self._registrations[msg.registration]
@@ -1188,7 +1324,6 @@ class WampWebSocketClient(WebSocketBaseClient):
                 invoke_kwargs = msg.kwargs if msg.kwargs else dict()
 
                 if endpoint.details_arg:
-
                     if msg.receive_progress:
                         raise NotImplementedError("Progress not supported.")
                         # def progress(*args, **kwargs):
@@ -1197,62 +1332,103 @@ class WampWebSocketClient(WebSocketBaseClient):
                     else:
                         progress = None
 
-                    invoke_kwargs[endpoint.details_arg] = types.CallDetails(progress, caller=msg.caller, caller_authid=msg.caller_authid, caller_authrole=msg.caller_authrole, procedure=msg.procedure, enc_algo=msg.enc_algo)
+                    invoke_kwargs[endpoint.details_arg] = types.CallDetails(
+                        progress,
+                        caller=msg.caller,
+                        caller_authid=msg.caller_authid,
+                        caller_authrole=msg.caller_authrole,
+                        procedure=msg.procedure,
+                        enc_algo=msg.enc_algo,
+                    )
 
                 try:
-                    res = self._invoke_fn(registration.procedure, endpoint.fn, *invoke_args, **invoke_kwargs)
+                    res = self._invoke_fn(
+                        registration.procedure,
+                        endpoint.fn,
+                        *invoke_args,
+                        **invoke_kwargs,
+                    )
                 except Exception as err:
                     try:
-                        errmsg = 'Failure while invoking procedure {0} registered under "{1}".'.format(endpoint.fn, registration.procedure)
+                        errmsg = 'Failure while invoking procedure {0} registered under "{1}".'.format(
+                            endpoint.fn, registration.procedure
+                        )
                         log.exception(errmsg)
 
                         tb = StringIO()
                         traceback.print_exc(file=tb)
                         formatted_tb = tb.getvalue().splitlines()
 
-                        if hasattr(err, 'value'):
+                        if hasattr(err, "value"):
                             exc = err.value
                         else:
                             exc = err
 
-                        reply = self._message_from_exception(message.Invocation.MESSAGE_TYPE, msg.request, exc, formatted_tb)
+                        reply = self._message_from_exception(
+                            message.Invocation.MESSAGE_TYPE,
+                            msg.request,
+                            exc,
+                            formatted_tb,
+                        )
 
                         try:
                             self.send_message(reply)
                         except SerializationError as e:
-                            errmsg = 'error return value from invoked procedure "{0}" could not be serialized: {1}'.format(registration.procedure, e)
+                            errmsg = 'error return value from invoked procedure "{0}" could not be serialized: {1}'.format(
+                                registration.procedure, e
+                            )
                             log.exception(errmsg)
                             # the application-level payload returned from the invoked procedure can't be serialized
-                            reply = message.Error(message.Invocation.MESSAGE_TYPE, msg.request, ApplicationError.INVALID_PAYLOAD,
-                                                  args=[errmsg ])
+                            reply = message.Error(
+                                message.Invocation.MESSAGE_TYPE,
+                                msg.request,
+                                ApplicationError.INVALID_PAYLOAD,
+                                args=[errmsg],
+                            )
                             self.send_message(reply)
                     except Exception as x:
                         log.exception("Exception attempting to construct reply.")
-                        reply = message.Error(message.Invocation.MESSAGE_TYPE, msg.request, ApplicationError.INVALID_PAYLOAD,
-                                              args=[repr(x)])
+                        reply = message.Error(
+                            message.Invocation.MESSAGE_TYPE,
+                            msg.request,
+                            ApplicationError.INVALID_PAYLOAD,
+                            args=[repr(x)],
+                        )
                         self.send_message(reply)
 
                 else:
                     try:
                         # Success
                         if isinstance(res, types.CallResult):
-                            reply = message.Yield(msg.request, args=res.results, kwargs=res.kwresults)
+                            reply = message.Yield(
+                                msg.request, args=res.results, kwargs=res.kwresults
+                            )
                         else:
                             reply = message.Yield(msg.request, args=[res])
 
                         try:
                             self.send_message(reply)
                         except SerializationError as e:
-                            errmsg = 'success return value from invoked procedure "{0}" could not be serialized: {1}'.format(registration.procedure, e)
+                            errmsg = 'success return value from invoked procedure "{0}" could not be serialized: {1}'.format(
+                                registration.procedure, e
+                            )
                             log.exception(errmsg)
                             # the application-level payload returned from the invoked procedure can't be serialized
-                            reply = message.Error(message.Invocation.MESSAGE_TYPE, msg.request, ApplicationError.INVALID_PAYLOAD,
-                                                  args=[errmsg])
+                            reply = message.Error(
+                                message.Invocation.MESSAGE_TYPE,
+                                msg.request,
+                                ApplicationError.INVALID_PAYLOAD,
+                                args=[errmsg],
+                            )
                             self.send_message(reply)
                     except Exception as x:
                         log.exception("Exception attempting to construct reply.")
-                        reply = message.Error(message.Invocation.MESSAGE_TYPE, msg.request, ApplicationError.INVALID_PAYLOAD,
-                                              args=[repr(x)])
+                        reply = message.Error(
+                            message.Invocation.MESSAGE_TYPE,
+                            msg.request,
+                            ApplicationError.INVALID_PAYLOAD,
+                            args=[repr(x)],
+                        )
                         self.send_message(reply)
 
                 finally:
@@ -1266,7 +1442,6 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
 
         if msg.request in self._call_reqs:
-
             # TODO: Implement progress??
 
             call_request = self._call_reqs.pop(msg.request)
@@ -1288,7 +1463,9 @@ class WampWebSocketClient(WebSocketBaseClient):
                 else:
                     on_reply.set_result(None)
         else:
-            raise ProtocolError("RESULT received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "RESULT received for non-pending request ID {0}".format(msg.request)
+            )
 
     @handle_message.register(message.Unsubscribed)
     def _(self, msg):
@@ -1298,7 +1475,6 @@ class WampWebSocketClient(WebSocketBaseClient):
         """
 
         if msg.request in self._unsubscribe_reqs:
-
             # get and pop outstanding subscribe request
             request = self._unsubscribe_reqs.pop(msg.request)
 
@@ -1308,7 +1484,11 @@ class WampWebSocketClient(WebSocketBaseClient):
                     subscription.active = False
                 del self._subscriptions[request.subscription_id]
         else:
-            raise ProtocolError("UNSUBSCRIBED received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "UNSUBSCRIBED received for non-pending request ID {0}".format(
+                    msg.request
+                )
+            )
 
     @handle_message.register(message.Subscribed)
     def _(self, msg):
@@ -1318,7 +1498,6 @@ class WampWebSocketClient(WebSocketBaseClient):
         :return:
         """
         if msg.request in self._subscribe_reqs:
-
             # get and pop outstanding subscribe request
             request = self._subscribe_reqs.pop(msg.request)
             on_reply = request.on_reply
@@ -1327,14 +1506,18 @@ class WampWebSocketClient(WebSocketBaseClient):
             if msg.subscription not in self._subscriptions:
                 self._subscriptions[msg.subscription] = []
 
-            subscription = Subscription(msg.subscription, request.topic, self, request.handler)
+            subscription = Subscription(
+                msg.subscription, request.topic, self, request.handler
+            )
 
             # add handler to existing subscription
             self._subscriptions[msg.subscription].append(subscription)
 
             on_reply.set_result(subscription)
         else:
-            raise ProtocolError("SUBSCRIBED received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "SUBSCRIBED received for non-pending request ID {0}".format(msg.request)
+            )
 
     @handle_message.register(message.Published)
     def _(self, msg):
@@ -1343,7 +1526,6 @@ class WampWebSocketClient(WebSocketBaseClient):
             msg: message.Published
         """
         if msg.request in self._publish_reqs:
-
             # get and pop outstanding publish request
             publish_request = self._publish_reqs.pop(msg.request)
 
@@ -1352,7 +1534,9 @@ class WampWebSocketClient(WebSocketBaseClient):
 
             publish_request.on_reply.set_result(publication)
         else:
-            raise ProtocolError("PUBLISHED received for non-pending request ID {0}".format(msg.request))
+            raise ProtocolError(
+                "PUBLISHED received for non-pending request ID {0}".format(msg.request)
+            )
 
     @handle_message.register(message.Event)
     def _(self, msg):
@@ -1361,10 +1545,8 @@ class WampWebSocketClient(WebSocketBaseClient):
             msg: message.Event
         """
         if msg.subscription in self._subscriptions:
-
             # fire all event handlers on subscription ..
             for subscription in self._subscriptions[msg.subscription]:
-
                 handler = subscription.handler
 
                 invoke_args = (handler.obj,) if handler.obj else tuple()
@@ -1373,16 +1555,23 @@ class WampWebSocketClient(WebSocketBaseClient):
 
                 invoke_kwargs = msg.kwargs if msg.kwargs else dict()
                 if handler.details_arg:
-                    invoke_kwargs[handler.details_arg] = types.EventDetails(publication=msg.publication,
-                                                                            publisher=msg.publisher,
-                                                                            topic=msg.topic)
+                    invoke_kwargs[handler.details_arg] = types.EventDetails(
+                        publication=msg.publication,
+                        publisher=msg.publisher,
+                        topic=msg.topic,
+                    )
                 try:
-                    self._invoke_fn(msg.topic, handler.fn, *invoke_args, **invoke_kwargs)
+                    self._invoke_fn(
+                        msg.topic, handler.fn, *invoke_args, **invoke_kwargs
+                    )
                 except:
                     log.exception("error invoking handler {}".format(handler))
         else:
             raise ProtocolError(
-                "EVENT received for non-subscribed subscription ID {0}".format(msg.subscription))
+                "EVENT received for non-subscribed subscription ID {0}".format(
+                    msg.subscription
+                )
+            )
 
     @handle_message.register(message.Goodbye)
     def _(self, msg):
@@ -1407,12 +1596,14 @@ class WampWebSocketClient(WebSocketBaseClient):
         Implements :func:`autobahn.wamp.interfaces.ISession.define`
         """
         if error is None:
-            assert(hasattr(exception, '_wampuris'))
+            assert hasattr(exception, "_wampuris")
             self._ecls_to_uri_pat[exception] = exception._wampuris
             self._uri_to_ecls[exception._wampuris[0].uri()] = exception
         else:
-            assert(not hasattr(exception, '_wampuris'))
-            self._ecls_to_uri_pat[exception] = [Pattern(str(error), Pattern.URI_TARGET_HANDLER)]
+            assert not hasattr(exception, "_wampuris")
+            self._ecls_to_uri_pat[exception] = [
+                Pattern(str(error), Pattern.URI_TARGET_HANDLER)
+            ]
             self._uri_to_ecls[str(error)] = exception
 
     def _message_from_exception(self, request_type, request, exc, tb=None):
@@ -1429,28 +1620,28 @@ class WampWebSocketClient(WebSocketBaseClient):
         :type tb: list or None
         """
         args = None
-        if hasattr(exc, 'args'):
+        if hasattr(exc, "args"):
             args = list(exc.args)  # make sure tuples are made into lists
 
         kwargs = None
-        if hasattr(exc, 'kwargs'):
+        if hasattr(exc, "kwargs"):
             kwargs = exc.kwargs
 
         if tb:
             if kwargs:
-                kwargs['traceback'] = tb
+                kwargs["traceback"] = tb
             else:
-                kwargs = {'traceback': tb}
+                kwargs = {"traceback": tb}
 
         if isinstance(exc, ApplicationError):
-            error = exc.error if isinstance(exc.error, string_types) else str(exc.error)
+            error = exc.error if isinstance(exc.error, str) else str(exc.error)
         else:
             if exc.__class__ in self._ecls_to_uri_pat:
                 error = self._ecls_to_uri_pat[exc.__class__][0]._uri
             else:
                 error = "wamp.error.runtime_error"
 
-        #log.debug("CREATING ERROR MESSAGE: request_type={!r} request={!r} error={!r} args={!r} kwargs={!r}".format(request_type, request, error, args, kwargs))
+        # log.debug("CREATING ERROR MESSAGE: request_type={!r} request={!r} error={!r} args={!r} kwargs={!r}".format(request_type, request, error, args, kwargs))
         msg = message.Error(request_type, request, error, args, kwargs)
 
         return msg
@@ -1477,7 +1668,9 @@ class WampWebSocketClient(WebSocketBaseClient):
                 # signature of exception constructor is incompatible
                 # with args/kwargs or when the exception constructor raises
                 if msg.kwargs:
-                    kw = {k: v for (k,v) in msg.kwargs.items() if k in ctorsig.parameters}
+                    kw = {
+                        k: v for (k, v) in msg.kwargs.items() if k in ctorsig.parameters
+                    }
                 else:
                     kw = {}
 

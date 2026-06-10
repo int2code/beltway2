@@ -1,6 +1,9 @@
+import struct
+
 from beltway2.wamp import message
 from beltway2.wamp.exception import ProtocolError
 from beltway2.util import CustomJSONEncoder
+
 
 class Serializer:
     """
