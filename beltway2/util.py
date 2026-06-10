@@ -26,7 +26,7 @@
 
 import abc
 import os
-import time
+from time import perf_counter
 import struct
 import sys
 import re
@@ -44,34 +44,34 @@ import errno
 
 from pprint import pformat
 from array import array
-from concurrent.futures import Future, wait
+from concurrent.futures import Future
+import txaio
 
 from functools import update_wrapper
 from functools import singledispatch
 
 
+__all__ = (
+    "xor",
+    "utcnow",
+    "utcstr",
+    "id",
+    "rid",
+    "newid",
+    "perf_counter",
+    "Stopwatch",
+    "Tracker",
+    "EqualityMixin",
+    "ObservableMixin",
+    "IdGenerator",
+    "generate_token",
+    "generate_activation_code",
+    "generate_serial_number",
+    "generate_user_password",
+)
 
 
-
-__all__ = ("xor",
-           "utcnow",
-           "utcstr",
-           "id",
-           "rid",
-           "newid",
-           "rtime",
-           "Stopwatch",
-           "Tracker",
-           "EqualityMixin",
-           "ObservableMixin",
-           "IdGenerator",
-           "generate_token",
-           "generate_activation_code",
-           "generate_serial_number",
-           "generate_user_password")
-
-
-def encode_truncate(text, limit, encoding='utf8', return_encoded=True):
+def encode_truncate(text, limit, encoding="utf8", return_encoded=True):
     """
     Given a string, return a truncated version of the string such that
     the UTF8 encoding of the string is smaller than the given limit.
@@ -88,9 +88,9 @@ def encode_truncate(text, limit, encoding='utf8', return_encoded=True):
     :returns: The truncated Unicode string.
     :rtype: unicode
     """
-    assert(text is None or isinstance(text, str))
-    assert(isinstance(limit, str))
-    assert(limit >= 0)
+    assert text is None or isinstance(text, str)
+    assert isinstance(limit, str)
+    assert limit >= 0
 
     if text is None:
         return
@@ -105,7 +105,7 @@ def encode_truncate(text, limit, encoding='utf8', return_encoded=True):
 
         # decode back, ignoring errors that result from truncation
         # in the middle of multi-byte encodings
-        text = s.decode(encoding, 'ignore')
+        text = s.decode(encoding, "ignore")
 
         if return_encoded:
             s = text.encode(encoding)
@@ -133,10 +133,14 @@ def xor(d1, d2):
     if type(d2) is not bytes:
         raise Exception("invalid type {} for d2 - must be binary".format(type(d2)))
     if len(d1) != len(d2):
-        raise Exception("cannot XOR binary string of differing length ({} != {})".format(len(d1), len(d2)))
+        raise Exception(
+            "cannot XOR binary string of differing length ({} != {})".format(
+                len(d1), len(d2)
+            )
+        )
 
-    d1 = array('B', d1)
-    d2 = array('B', d2)
+    d1 = array("B", d1)
+    d2 = array("B", d2)
 
     for i in range(len(d1)):
         d1[i] ^= d2[i]
@@ -157,10 +161,10 @@ def utcstr(ts=None):
     :returns: Timestamp formatted in ISO 8601 format.
     :rtype: unicode
     """
-    assert(ts is None or isinstance(ts, datetime.datetime))
+    assert ts is None or isinstance(ts, datetime.datetime)
     if ts is None:
         ts = datetime.datetime.utcnow()
-    return u"{0}Z".format(ts.strftime(u"%Y-%m-%dT%H:%M:%S.%f")[:-3])
+    return "{0}Z".format(ts.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3])
 
 
 def utcnow():
@@ -301,8 +305,8 @@ def newid(length=16):
     :returns: A random string ID.
     :rtype: unicode
     """
-    l = int(math.ceil(float(length) * 6. / 8.))
-    return base64.b64encode(os.urandom(l))[:length].decode('ascii')
+    l = int(math.ceil(float(length) * 6.0 / 8.0))
+    return base64.b64encode(os.urandom(l))[:length].decode("ascii")
 
 
 # a standard base36 character set
@@ -310,12 +314,12 @@ def newid(length=16):
 
 # we take out the following 9 chars (leaving 27), because there
 # is visual ambiguity: 0/O/D, 1/I, 8/B, 2/Z
-DEFAULT_TOKEN_CHARS = u'345679ACEFGHJKLMNPQRSTUVWXY'
+DEFAULT_TOKEN_CHARS = "345679ACEFGHJKLMNPQRSTUVWXY"
 """
 Default set of characters to create rtokens from.
 """
 
-DEFAULT_ZBASE32_CHARS = u'13456789abcdefghijkmnopqrstuwxyz'
+DEFAULT_ZBASE32_CHARS = "13456789abcdefghijkmnopqrstuwxyz"
 """
 http://philzimmermann.com/docs/human-oriented-base-32-encoding.txt
 
@@ -332,7 +336,9 @@ Delta" and telephone operators' "Is that 'd' as in 'dog'?".
 """
 
 
-def generate_token(char_groups, chars_per_group, chars=None, sep=None, lower_case=False):
+def generate_token(
+    char_groups, chars_per_group, chars=None, sep=None, lower_case=False
+):
     """
     Generate cryptographically strong tokens, which are strings like `M6X5-YO5W-T5IK`.
     These can be used e.g. for used-only-once activation tokens or the like.
@@ -372,52 +378,53 @@ def generate_token(char_groups, chars_per_group, chars=None, sep=None, lower_cas
     :returns: The generated token.
     :rtype: unicode
     """
-    assert(type(char_groups) is int)
-    assert(type(chars_per_group) is int)
-    assert(chars is None or isinstance(chars, str))
+    assert type(char_groups) is int
+    assert type(chars_per_group) is int
+    assert chars is None or isinstance(chars, str)
     chars = chars or DEFAULT_TOKEN_CHARS
     if lower_case:
         chars = chars.lower()
-    sep = sep or u'-'
+    sep = sep or "-"
     rng = random.SystemRandom()
-    token_value = u''.join(rng.choice(chars) for _ in range(char_groups * chars_per_group))
+    token_value = "".join(
+        rng.choice(chars) for _ in range(char_groups * chars_per_group)
+    )
     if chars_per_group > 1:
-        return sep.join(map(u''.join, zip(*[iter(token_value)] * chars_per_group)))
+        return sep.join(map("".join, zip(*[iter(token_value)] * chars_per_group)))
     else:
         return token_value
 
 
 def generate_activation_code():
-    return generate_token(char_groups=3, chars_per_group=4, chars=DEFAULT_TOKEN_CHARS, sep=u'-', lower_case=False)
+    return generate_token(
+        char_groups=3,
+        chars_per_group=4,
+        chars=DEFAULT_TOKEN_CHARS,
+        sep="-",
+        lower_case=False,
+    )
 
 
 def generate_user_password():
-    return generate_token(char_groups=16, chars_per_group=1, chars=DEFAULT_ZBASE32_CHARS, sep=u'-', lower_case=True)
+    return generate_token(
+        char_groups=16,
+        chars_per_group=1,
+        chars=DEFAULT_ZBASE32_CHARS,
+        sep="-",
+        lower_case=True,
+    )
 
 
 def generate_serial_number():
-    return generate_token(char_groups=6, chars_per_group=4, chars=DEFAULT_TOKEN_CHARS, sep=u'-', lower_case=False)
+    return generate_token(
+        char_groups=6,
+        chars_per_group=4,
+        chars=DEFAULT_TOKEN_CHARS,
+        sep="-",
+        lower_case=False,
+    )
 
 
-# Select the most precise walltime measurement function available
-# on the platform
-#
-if sys.platform.startswith('win'):
-    # On Windows, this function returns wall-clock seconds elapsed since the
-    # first call to this function, as a floating point number, based on the
-    # Win32 function QueryPerformanceCounter(). The resolution is typically
-    # better than one microsecond
-    _rtime = time.clock
-    _ = _rtime()  # this starts wallclock
-else:
-    # On Unix-like platforms, this used the first available from this list:
-    # (1) gettimeofday() -- resolution in microseconds
-    # (2) ftime() -- resolution in milliseconds
-    # (3) time() -- resolution in seconds
-    _rtime = time.time
-
-
-rtime = _rtime
 """
 Precise wallclock time.
 
@@ -443,7 +450,7 @@ class Stopwatch:
         """
         self._elapsed = 0
         if start:
-            self._started = rtime()
+            self._started = perf_counter()
             self._running = True
         else:
             self._started = None
@@ -457,7 +464,7 @@ class Stopwatch:
         :rtype: float
         """
         if self._running:
-            now = rtime()
+            now = perf_counter()
             return self._elapsed + (now - self._started)
         else:
             return self._elapsed
@@ -471,7 +478,7 @@ class Stopwatch:
         :rtype: float
         """
         if self._running:
-            now = rtime()
+            now = perf_counter()
             self._elapsed += now - self._started
             self._running = False
             return self._elapsed
@@ -487,11 +494,11 @@ class Stopwatch:
         :rtype: float
         """
         if not self._running:
-            self._started = rtime()
+            self._started = perf_counter()
             self._running = True
             return self._elapsed
         else:
-            now = rtime()
+            now = perf_counter()
             return self._elapsed + (now - self._started)
 
     def stop(self):
@@ -515,12 +522,11 @@ class Tracker:
     """
 
     def __init__(self, tracker, tracked):
-        """
-        """
+        """ """
         self.tracker = tracker
         self.tracked = tracked
         self._timings = {}
-        self._offset = rtime()
+        self._offset = perf_counter()
         self._dt_offset = datetime.datetime.utcnow()
 
     def track(self, key):
@@ -530,7 +536,7 @@ class Tracker:
         :param key: Key under which to track the timing.
         :type key: str
         """
-        self._timings[key] = rtime()
+        self._timings[key] = perf_counter()
 
     def diff(self, start_key, end_key, formatted=True):
         """
@@ -550,11 +556,11 @@ class Tracker:
             d = self._timings[end_key] - self._timings[start_key]
             if formatted:
                 if d < 0.00001:  # 10us
-                    s = "%d ns" % round(d * 1000000000.)
+                    s = "%d ns" % round(d * 1000000000.0)
                 elif d < 0.01:  # 10ms
-                    s = "%d us" % round(d * 1000000.)
+                    s = "%d us" % round(d * 1000000.0)
                 elif d < 10:  # 10s
-                    s = "%d ms" % round(d * 1000.)
+                    s = "%d ms" % round(d * 1000.0)
                 else:
                     s = "%d s" % round(d)
                 return s.rjust(8)
@@ -578,7 +584,7 @@ class Tracker:
         """
         elapsed = self[key]
         if elapsed is None:
-            raise KeyError("No such key \"%s\"." % elapsed)
+            raise KeyError('No such key "%s".' % elapsed)
         return self._dt_offset + datetime.timedelta(seconds=elapsed)
 
     def __getitem__(self, key):
@@ -618,7 +624,7 @@ class EqualityMixin:
             return False
         # we only want the actual message data attributes (not eg _serialize)
         for k in self.__dict__:
-            if not k.startswith('_'):
+            if not k.startswith("_"):
                 if not self.__dict__[k] == other.__dict__[k]:
                     return False
         return True
@@ -648,7 +654,7 @@ def wildcards2patterns(wildcards):
     :returns: Computed regular expressions.
     :rtype: list of obj
     """
-    return [re.compile(wc.replace('.', '\.').replace('*', '.*')) for wc in wildcards]
+    return [re.compile(wc.replace(".", "\.").replace("*", ".*")) for wc in wildcards]
 
 
 class ObservableMixin:
@@ -686,7 +692,7 @@ class ObservableMixin:
             raise RuntimeError(
                 "Invalid event '{event}'. Expected one of: {events}",
                 event=event,
-                events=', '.join(self._valid_events),
+                events=", ".join(self._valid_events),
             )
 
     def on(self, event, handler):
@@ -771,7 +777,8 @@ class _LazyHexFormatter:
             octets=_LazyHexFormatter(os.urandom(32)),
         )
     """
-    __slots__ = ('obj',)
+
+    __slots__ = ("obj",)
 
     def __init__(self, obj):
         self.obj = obj
@@ -809,14 +816,15 @@ class CustomJSONEncoder(json.JSONEncoder):
     """
     JSONEncoder subclass that knows how to encode date/time and decimal types.
     """
+
     def default(self, o):
         # See "Date Time String Format" in the ECMA-262 specification.
         if isinstance(o, datetime.datetime):
             r = o.isoformat()
             if o.microsecond:
                 r = r[:23] + r[26:]
-            if r.endswith('+00:00'):
-                r = r[:-6] + 'Z'
+            if r.endswith("+00:00"):
+                r = r[:-6] + "Z"
             return r
         elif isinstance(o, datetime.date):
             return o.isoformat()
@@ -828,49 +836,15 @@ class CustomJSONEncoder(json.JSONEncoder):
                 r = r[:12]
             return r
         elif isinstance(o, decimal.Decimal):
-            return '{0:f}'.format(o)
+            return "{0:f}".format(o)
         elif isinstance(o, uuid.UUID):
             return str(o)
         elif isinstance(o, set):
             return list(o)
-        elif hasattr(o, 'to_json'):
+        elif hasattr(o, "to_json"):
             return o.to_json()
         elif isinstance(o, Exception):
             return repr(o)
         else:
             return super(CustomJSONEncoder, self).default(o)
 
-# py27 compat for BrokenPipeError
-try:
-    BrokenPipeError = BrokenPipeError
-except NameError:
-    class BrokenPipeErrorMeta(abc.ABCMeta):
-        def __subclasscheck__(self, subclass):
-            # __instancecheck__ is ignored for `raise` statements
-            # https://mail.python.org/pipermail/python-ideas/2015-November/037104.html
-            print(sys.exc_info())
-            instance = sys.exc_info()[1]
-            if instance and getattr(instance, "errno") == errno.EPIPE:
-                return True
-            return False
-
-    class BrokenPipeError(IOError):
-        # http://stackoverflow.com/questions/14207708/ioerror-errno-32-broken-pipe-python
-        __metaclass__ = BrokenPipeErrorMeta
-
-# py27 compat for ConnectionRefusedError
-try:
-    ConnectionRefusedError = ConnectionRefusedError
-except NameError:
-    class ConnectionRefusedErrorMeta(abc.ABCMeta):
-        def __subclasscheck__(self, subclass):
-            # __instancecheck__ is ignored for `raise` statements
-            # https://mail.python.org/pipermail/python-ideas/2015-November/037104.html
-            print(sys.exc_info())
-            instance = sys.exc_info()[1]
-            if instance and getattr(instance, "errno") == errno.ECONNREFUSED:
-                return True
-            return False
-
-    class ConnectionRefusedError(IOError):
-        __metaclass__ = ConnectionRefusedErrorMeta

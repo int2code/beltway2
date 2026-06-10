@@ -1,7 +1,4 @@
-try:
-    from enum import Enum
-except ImportError:
-    from enum34 import Enum
+from enum import Enum
 
 
 class MessageType(Enum):
@@ -9,14 +6,13 @@ class MessageType(Enum):
     BINARY = 2
 
 
-
 class ProtocolState(Enum):
-
     CLOSED = 0
     CONNECTING = 1
     CLOSING = 2
     OPEN = 3
     PROXY_CONNECTING = 4
+
 
 class StreamingSendState(Enum):
     # Streaming Send State
