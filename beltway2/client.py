@@ -646,42 +646,6 @@ class WampWebSocketClient(WebSocketBaseClient):
             finally:
                 self.terminate()
 
-    def once(self):
-        """
-        Performs the operation of reading from the underlying
-        connection in order to feed the stream of bytes.
-
-        We start with a small size of two bytes to be read
-        from the connection so that we can quickly parse an
-        incoming frame header. Then the stream indicates
-        whatever size must be read from the connection since
-        it knows the frame payload length.
-
-        It returns `False` if an error occurred at the
-        socket level or during the bytes processing. Otherwise,
-        it returns `True`.
-        """
-        if self.terminated:
-            log.debug("WebSocket is already terminated")
-            return False
-
-        try:
-            b = self.sock.recv(self.reading_buffer_size)
-            # This will only make sense with secure sockets.
-            if self._is_secure:
-                b += self._get_from_pending()
-        except socket.timeout:
-            # Just return True in this case, so we can loop again.
-            pass
-        except (socket.error, OSError, Exception) as e:
-            self.unhandled_error(e)
-            return False
-        else:
-            if not self.process(b):
-                return False
-
-        return True
-
     def run_forever(self):
         """
         Simply blocks the thread until the
