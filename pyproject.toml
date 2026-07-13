@@ -1,0 +1,27 @@
+[project]
+name = "beltway2"
+description = "Beltway2 is a threaded WAMP client (a loose port of Autobahn) and fork of original beltway."
+readme = "README.md"
+requires-python = ">=3.12"
+license = {file = "LICENSE"}
+maintainers = [
+  {name = "Marcin Tomiczek", email = "marcin.tomiczek@int2code.com"},
+]
+dynamic = ["dependencies", "version", "optional-dependencies"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools_scm]
+write_to = "src/beltway2/_version.py"
+
+[tool.setuptools.dynamic.optional-dependencies]
+test = {file = ["requirements-test.txt"]}
+dev = {file = ["requirements-test.txt", "requirements-dev.txt"]}
+
+[build-system]
+requires = ["setuptools>=64", "setuptools-scm>=8"]
+build-backend = "setuptools.build_meta"

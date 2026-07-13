@@ -1,3 +1,2 @@
-include setup.py
-include requirements.txt
 include README.md
+recursive-include src/beltway2 *.py
